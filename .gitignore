@@ -1,0 +1,25 @@
+# Local configuration (contains real credentials)
+local.properties
+
+# Gradle
+.gradle/
+build/
+app/build/
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# TDLib session data / downloaded prebuilt binaries (kept out of version control by default)
+app/libs/tdlib.jar
+app/src/main/jniLibs/**/*.so
+
+# macOS / editor cruft
+.DS_Store
+*~
+
+# Android Studio generated
+*.hprof
+.navigation/

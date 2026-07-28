@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Costco Gas Widget</string>
+
+    <string name="label_phone">Número de teléfono (con prefijo, ej. +34...)</string>
+    <string name="btn_send_code">Enviar código</string>
+    <string name="label_code">Código recibido por SMS/Telegram</string>
+    <string name="btn_verify_code">Verificar</string>
+    <string name="label_password">Contraseña de verificación en dos pasos (2FA)</string>
+    <string name="btn_verify_password">Verificar contraseña</string>
+    <string name="btn_start_service">Iniciar servicio de escucha</string>
+    <string name="btn_stop_service">Detener servicio</string>
+    <string name="btn_ignore_battery_optimizations">Desactivar optimización de batería</string>
+    <string name="btn_list_chats">Debug: listar chats</string>
+    <string name="status_idle">Estado: inactivo</string>
+    <string name="status_waiting_code">Estado: esperando código de verificación…</string>
+    <string name="status_waiting_password">Estado: esperando contraseña 2FA…</string>
+    <string name="status_ready">Estado: sesión iniciada correctamente</string>
+    <string name="status_error">Estado: error — %1$s</string>
+    <string name="status_service_running">Estado: servicio en ejecución</string>
+
+    <string name="notification_channel_name">Escucha de Telegram</string>
+    <string name="notification_channel_description">Notificación persistente de baja prioridad mientras la app escucha el canal de Telegram</string>
+    <string name="notification_title">Costco Gas Widget</string>
+    <string name="notification_text">Escuchando precio de gasolina…</string>
+
+    <string name="widget_label">Costco</string>
+    <string name="widget_price_placeholder">-- €/L</string>
+    <string name="widget_updated_placeholder">Sin datos aún</string>
+    <string name="widget_updated_at">Actualizado: %1$s</string>
+</resources>
