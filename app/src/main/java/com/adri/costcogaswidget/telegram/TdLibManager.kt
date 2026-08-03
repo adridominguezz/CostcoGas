@@ -32,6 +32,14 @@ class TdLibManager(
         fun onAuthorized()
         fun onError(message: String)
         fun onChatsListed(chats: List<Pair<Long, String>>)
+
+        /**
+         * The TDLib connection was closed (network drop, the OS suspending
+         * the process' networking in Doze, etc.). No further updates will
+         * ever arrive on this instance - callers that need to keep
+         * listening must dispose() this manager and create a new one.
+         */
+        fun onClosed()
     }
 
     private var client: Client? = null
@@ -143,6 +151,7 @@ class TdLibManager(
             is TdApi.AuthorizationStateClosed -> {
                 isAuthorized = false
                 Log.w(TAG, "TDLib authorization closed")
+                listener.onClosed()
             }
             else -> Unit
         }

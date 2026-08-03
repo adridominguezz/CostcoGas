@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.adri.costcogaswidget.MainActivity
@@ -31,6 +33,9 @@ import com.adri.costcogaswidget.R
 class TelegramForegroundService : Service() {
 
     private var tdLibManager: TdLibManager? = null
+    private val restartHandler = Handler(Looper.getMainLooper())
+    private var restartAttempt = 0
+    private var stopping = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,35 +46,65 @@ class TelegramForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, buildNotification())
+        stopping = false
 
         if (tdLibManager == null) {
-            tdLibManager = TdLibManager(applicationContext, listener = object : TdLibManager.Listener {
-                override fun onWaitingForCode() {
-                    Log.e(TAG, "Session lost: TDLib is asking for a verification code again. Re-authenticate from MainActivity.")
-                }
-
-                override fun onWaitingForPassword() {
-                    Log.e(TAG, "Session lost: TDLib is asking for the 2FA password again. Re-authenticate from MainActivity.")
-                }
-
-                override fun onAuthorized() {
-                    Log.i(TAG, "TDLib session restored, listening for new messages.")
-                }
-
-                override fun onError(message: String) {
-                    Log.e(TAG, "TDLib error: $message")
-                }
-
-                override fun onChatsListed(chats: List<Pair<Long, String>>) {
-                    // Not used in the background service.
-                }
-            }).also { it.start() }
+            startTdLibManager()
         }
 
         return START_STICKY
     }
 
+    /**
+     * Creates a fresh [TdLibManager]. Called on first start and again
+     * whenever the previous client's connection closes, since a closed
+     * TDLib client never recovers on its own - without this, a dropped
+     * connection would silently stop delivering updates until the user
+     * manually stopped and restarted the service from MainActivity.
+     */
+    private fun startTdLibManager() {
+        tdLibManager = TdLibManager(applicationContext, listener = object : TdLibManager.Listener {
+            override fun onWaitingForCode() {
+                Log.e(TAG, "Session lost: TDLib is asking for a verification code again. Re-authenticate from MainActivity.")
+            }
+
+            override fun onWaitingForPassword() {
+                Log.e(TAG, "Session lost: TDLib is asking for the 2FA password again. Re-authenticate from MainActivity.")
+            }
+
+            override fun onAuthorized() {
+                Log.i(TAG, "TDLib session restored, listening for new messages.")
+                restartAttempt = 0
+            }
+
+            override fun onError(message: String) {
+                Log.e(TAG, "TDLib error: $message")
+            }
+
+            override fun onChatsListed(chats: List<Pair<Long, String>>) {
+                // Not used in the background service.
+            }
+
+            override fun onClosed() {
+                tdLibManager = null
+                if (stopping) return
+                scheduleRestart()
+            }
+        }).also { it.start() }
+    }
+
+    private fun scheduleRestart() {
+        val delayMillis = minOf(RESTART_BASE_DELAY_MS * (1L shl restartAttempt), RESTART_MAX_DELAY_MS)
+        restartAttempt++
+        Log.w(TAG, "TDLib connection closed, restarting in ${delayMillis}ms (attempt $restartAttempt)")
+        restartHandler.postDelayed({
+            if (!stopping) startTdLibManager()
+        }, delayMillis)
+    }
+
     override fun onDestroy() {
+        stopping = true
+        restartHandler.removeCallbacksAndMessages(null)
         tdLibManager?.dispose()
         tdLibManager = null
         super.onDestroy()
@@ -113,5 +148,7 @@ class TelegramForegroundService : Service() {
         private const val TAG = "TelegramFgService"
         private const val CHANNEL_ID = "telegram_listener_channel"
         private const val NOTIFICATION_ID = 1001
+        private const val RESTART_BASE_DELAY_MS = 2_000L
+        private const val RESTART_MAX_DELAY_MS = 60_000L
     }
 }
