@@ -98,6 +98,23 @@ class TdLibManager(
         }
     }
 
+    /**
+     * TDLib only starts pushing [TdApi.UpdateNewMessage] for a chat once
+     * that chat has been loaded into the client's in-memory chat list (e.g.
+     * via GetChats/GetChat) - simply being authorized is not enough. Without
+     * this, the foreground service would authorize successfully but never
+     * receive updates for the target channel, so the widget would never
+     * refresh on its own.
+     */
+    private fun ensureTargetChatIsLoaded() {
+        if (targetChatId == 0L) return
+        client?.send(TdApi.GetChat(targetChatId)) { result ->
+            if (result is TdApi.Error) {
+                listener.onError(result.message)
+            }
+        }
+    }
+
     private fun handleGenericResult(result: TdApi.Object) {
         if (result is TdApi.Error) {
             listener.onError(result.message)
@@ -120,6 +137,7 @@ class TdLibManager(
             is TdApi.AuthorizationStateWaitPassword -> listener.onWaitingForPassword()
             is TdApi.AuthorizationStateReady -> {
                 isAuthorized = true
+                ensureTargetChatIsLoaded()
                 listener.onAuthorized()
             }
             is TdApi.AuthorizationStateClosed -> {
