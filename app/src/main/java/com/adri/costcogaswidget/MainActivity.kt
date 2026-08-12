@@ -80,6 +80,11 @@ class MainActivity : AppCompatActivity() {
                     }.ifEmpty { "(sin chats)" }
                 }
             }
+
+            override fun onClosed() {
+                // The background TelegramForegroundService owns reconnection;
+                // this login-flow instance is short-lived and tied to the Activity.
+            }
         }).also { it.start() }
     }
 

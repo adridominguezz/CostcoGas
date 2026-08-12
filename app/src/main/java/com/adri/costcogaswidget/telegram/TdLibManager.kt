@@ -33,6 +33,14 @@ class TdLibManager(
         fun onAuthorized()
         fun onError(message: String)
         fun onChatsListed(chats: List<Pair<Long, String>>)
+
+        /**
+         * The TDLib connection was closed (network drop, the OS suspending
+         * the process' networking in Doze, etc.). No further updates will
+         * ever arrive on this instance - callers that need to keep
+         * listening must dispose() this manager and create a new one.
+         */
+        fun onClosed()
     }
 
     private var client: Client? = null
@@ -99,6 +107,23 @@ class TdLibManager(
         }
     }
 
+    /**
+     * TDLib only starts pushing [TdApi.UpdateNewMessage] for a chat once
+     * that chat has been loaded into the client's in-memory chat list (e.g.
+     * via GetChats/GetChat) - simply being authorized is not enough. Without
+     * this, the foreground service would authorize successfully but never
+     * receive updates for the target channel, so the widget would never
+     * refresh on its own.
+     */
+    private fun ensureTargetChatIsLoaded() {
+        if (targetChatId == 0L) return
+        client?.send(TdApi.GetChat(targetChatId)) { result ->
+            if (result is TdApi.Error) {
+                listener.onError(result.message)
+            }
+        }
+    }
+
     private fun handleGenericResult(result: TdApi.Object) {
         if (result is TdApi.Error) {
             listener.onError(result.message)
@@ -124,12 +149,14 @@ class TdLibManager(
             is TdApi.AuthorizationStateWaitPassword -> listener.onWaitingForPassword()
             is TdApi.AuthorizationStateReady -> {
                 isAuthorized = true
+                ensureTargetChatIsLoaded()
                 listener.onAuthorized()
                 fetchLatestMessage()
             }
             is TdApi.AuthorizationStateClosed -> {
                 isAuthorized = false
                 Log.w(TAG, "TDLib authorization closed")
+                listener.onClosed()
             }
             else -> Unit
         }
