@@ -64,6 +64,10 @@ class TelegramForegroundService : Service() {
      */
     private fun startTdLibManager() {
         tdLibManager = TdLibManager(applicationContext, listener = object : TdLibManager.Listener {
+            override fun onWaitingForPhoneNumber() {
+                Log.e(TAG, "Session lost: TDLib is asking for a phone number again. Re-authenticate from MainActivity.")
+            }
+
             override fun onWaitingForCode() {
                 Log.e(TAG, "Session lost: TDLib is asking for a verification code again. Re-authenticate from MainActivity.")
             }
