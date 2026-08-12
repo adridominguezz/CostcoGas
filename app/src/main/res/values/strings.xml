@@ -11,7 +11,8 @@
     <string name="btn_stop_service">Detener servicio</string>
     <string name="btn_ignore_battery_optimizations">Desactivar optimización de batería</string>
     <string name="btn_list_chats">Debug: listar chats</string>
-    <string name="status_idle">Estado: inactivo</string>
+    <string name="status_idle">Estado: conectando con Telegram…</string>
+    <string name="status_waiting_phone">Estado: introduce tu número de teléfono</string>
     <string name="status_waiting_code">Estado: esperando código de verificación…</string>
     <string name="status_waiting_password">Estado: esperando contraseña 2FA…</string>
     <string name="status_ready">Estado: sesión iniciada correctamente</string>

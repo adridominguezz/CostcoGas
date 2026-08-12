@@ -1,42 +1,57 @@
 package com.adri.costcogaswidget.util
 
 /**
- * Extracts a gasoline price from the free-form text of a Telegram message.
+ * Extracts the price of a single fuel type at a single Costco station from
+ * the multi-station price-list message posted in the channel. Real message
+ * format:
  *
- * The exact wording/format used by the source channel is not known with
- * certainty yet, so this is intentionally permissive and easy to tweak.
- * Expected examples this should match:
- *   "1,679 €/L"
- *   "1.679€/l"
- *   "Precio actual: 1,679 €"
- *   "Gasolina 95: 1,679€/L"
+ *   ⛽ PRECIOS COMBUSTIBLE SOCIOS
+ *   Actualización: 30/07/2026 11:07
+ *   @costco_gasolineras
  *
- * The regex looks for a decimal number (comma or dot as separator) that is
- * immediately followed - allowing optional whitespace - by an euro sign
- * and/or a per-liter unit ("/L", "/l", "€/L"...). Adjust PRICE_REGEX below
- * if the real message format turns out to differ.
+ *   SESTAO · Bizkaia
+ *   ⛽ Diesel Plus          · 1.629 € ⬆️
+ *   ⛽ Gas95 E5 Plus    · 1.579 €
+ *   ⛽ Gas98 E5 Plus    · 1.699 €
+ *
+ *   SEVILLA · Sevilla
+ *   ⛽ Diesel Plus          · 1.585 €
+ *   ⛽ Gas95 E5 Plus    · 1.489 €
+ *
+ *   ZARAGOZA · Zaragoza
+ *   ...
+ *
+ * Each station's block starts with a "<CITY> · <Province>" line and is
+ * followed by one "⛽ <fuel> · <price> €" line per fuel type, until the next
+ * blank line. To track a different station/fuel, change TARGET_STATION /
+ * TARGET_FUEL_REGEX below - this is the only place that needs touching.
  */
 object PriceParser {
 
-    private val PRICE_REGEX = Regex(
-        """(\d{1,3}[.,]\d{2,3})\s*€?\s*/?\s*[lL]?""",
-        RegexOption.IGNORE_CASE
-    )
-
-    private val EURO_NEARBY_REGEX = Regex(
-        """(\d{1,3}[.,]\d{2,3})\s*€"""
-    )
+    private const val TARGET_STATION = "SEVILLA"
+    private val TARGET_FUEL_REGEX = Regex("""Gas\s*95\s*E5\s*Plus""", RegexOption.IGNORE_CASE)
+    private val PRICE_REGEX = Regex("""(\d{1,3}[.,]\d{2,3})\s*€""")
 
     /**
-     * Returns the extracted price as a normalized string (e.g. "1,679 €/L"),
-     * or null if no price-looking substring was found in [text].
+     * Returns the extracted price as a normalized string (e.g. "1,489 €/L"),
+     * or null if [text] doesn't contain a TARGET_FUEL price line inside
+     * TARGET_STATION's block.
      */
     fun extractPrice(text: String?): String? {
         if (text.isNullOrBlank()) return null
 
-        val match = EURO_NEARBY_REGEX.find(text) ?: PRICE_REGEX.find(text)
-        val rawNumber = match?.groupValues?.get(1) ?: return null
+        val lines = text.lines()
+        val stationLineIndex = lines.indexOfFirst { it.trim().startsWith(TARGET_STATION, ignoreCase = true) }
+        if (stationLineIndex == -1) return null
 
-        return "$rawNumber €/L"
+        for (i in (stationLineIndex + 1) until lines.size) {
+            val line = lines[i]
+            if (line.isBlank()) break // end of this station's block
+
+            if (!TARGET_FUEL_REGEX.containsMatchIn(line)) continue
+            val rawNumber = PRICE_REGEX.find(line)?.groupValues?.get(1) ?: continue
+            return "$rawNumber €/L"
+        }
+        return null
     }
 }

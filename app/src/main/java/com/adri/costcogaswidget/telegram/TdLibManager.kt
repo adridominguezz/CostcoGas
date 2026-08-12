@@ -27,6 +27,7 @@ class TdLibManager(
 ) {
 
     interface Listener {
+        fun onWaitingForPhoneNumber()
         fun onWaitingForCode()
         fun onWaitingForPassword()
         fun onAuthorized()
@@ -108,6 +109,9 @@ class TdLibManager(
         when (result) {
             is TdApi.UpdateAuthorizationState -> onAuthorizationStateUpdated(result.authorizationState)
             is TdApi.UpdateNewMessage -> onNewMessage(result.message)
+            // Defensive: if the channel ever edits a price message instead of posting a
+            // new one, pick that up too rather than silently missing it.
+            is TdApi.UpdateMessageContent -> onMessageContentUpdated(result.chatId, result.newContent)
             else -> Unit
         }
     }
@@ -115,18 +119,43 @@ class TdLibManager(
     private fun onAuthorizationStateUpdated(state: TdApi.AuthorizationState) {
         when (state) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> setTdlibParameters()
-            is TdApi.AuthorizationStateWaitPhoneNumber -> Unit // MainActivity drives this via submitPhoneNumber()
+            is TdApi.AuthorizationStateWaitPhoneNumber -> listener.onWaitingForPhoneNumber()
             is TdApi.AuthorizationStateWaitCode -> listener.onWaitingForCode()
             is TdApi.AuthorizationStateWaitPassword -> listener.onWaitingForPassword()
             is TdApi.AuthorizationStateReady -> {
                 isAuthorized = true
                 listener.onAuthorized()
+                fetchLatestMessage()
             }
             is TdApi.AuthorizationStateClosed -> {
                 isAuthorized = false
                 Log.w(TAG, "TDLib authorization closed")
             }
             else -> Unit
+        }
+    }
+
+    /**
+     * Reads the channel's current last message right after authorization so the
+     * widget is populated with whatever price was last posted, instead of only
+     * updating once the next new message happens to arrive (which may be hours
+     * away, and never if the app is only just being set up).
+     */
+    private fun fetchLatestMessage() {
+        val client = client ?: return
+        if (targetChatId == 0L) return
+
+        // GetChat only reliably returns data once the chat is loaded into memory,
+        // which requires the main chat list to have been fetched at least once in
+        // this session - so warm that up first.
+        client.send(TdApi.GetChats(null, 200)) {
+            client.send(TdApi.GetChat(targetChatId)) { result ->
+                when (result) {
+                    is TdApi.Chat -> result.lastMessage?.let { processMessageContent(it.content) }
+                    is TdApi.Error -> listener.onError(result.message)
+                    else -> Unit
+                }
+            }
         }
     }
 
@@ -153,8 +182,15 @@ class TdLibManager(
 
     private fun onNewMessage(message: TdApi.Message) {
         if (targetChatId == 0L || message.chatId != targetChatId) return
+        processMessageContent(message.content)
+    }
 
-        val content = message.content
+    private fun onMessageContentUpdated(chatId: Long, newContent: TdApi.MessageContent) {
+        if (targetChatId == 0L || chatId != targetChatId) return
+        processMessageContent(newContent)
+    }
+
+    private fun processMessageContent(content: TdApi.MessageContent) {
         val text = when (content) {
             is TdApi.MessageText -> content.text.text
             else -> null

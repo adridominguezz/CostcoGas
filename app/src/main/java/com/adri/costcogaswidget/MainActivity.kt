@@ -39,6 +39,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupTdLibManager() {
         tdLibManager = TdLibManager(applicationContext, listener = object : TdLibManager.Listener {
+            override fun onWaitingForPhoneNumber() {
+                runOnUiThread {
+                    setStatus(getString(R.string.status_waiting_phone))
+                    binding.btnSendCode.isEnabled = true
+                }
+            }
+
             override fun onWaitingForCode() {
                 runOnUiThread {
                     setStatus(getString(R.string.status_waiting_code))
@@ -56,7 +63,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onAuthorized() {
-                runOnUiThread { setStatus(getString(R.string.status_ready)) }
+                runOnUiThread {
+                    setStatus(getString(R.string.status_ready))
+                    hideLoginUi()
+                }
             }
 
             override fun onError(message: String) {
@@ -138,6 +148,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun setStatus(text: String) {
         binding.textStatus.text = text
+    }
+
+    /**
+     * Called once TDLib confirms the session is authorized - covers both a
+     * fresh login and an app restart that reuses an already-authenticated
+     * session, where the phone/code fields would otherwise stay visible and
+     * could be resubmitted, which TDLib rejects since it's no longer waiting
+     * for a phone number at that point.
+     */
+    private fun hideLoginUi() {
+        binding.layoutPhone.visibility = android.view.View.GONE
+        binding.btnSendCode.visibility = android.view.View.GONE
+        binding.layoutCode.visibility = android.view.View.GONE
+        binding.btnVerifyCode.visibility = android.view.View.GONE
+        binding.layoutPassword.visibility = android.view.View.GONE
+        binding.btnVerifyPassword.visibility = android.view.View.GONE
     }
 
     override fun onDestroy() {
